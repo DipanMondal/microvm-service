@@ -1,7 +1,8 @@
+
 cmake_minimum_required(VERSION 3.28)
 
 project(microvm_service
-    VERSION 0.1.0
+    VERSION 0.2.0
     LANGUAGES CXX
 )
 
@@ -12,7 +13,9 @@ project(microvm_service
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # ==================================================
 # External Dependencies
@@ -70,6 +73,8 @@ configure_target(microvm_platform)
 
 add_library(microvm_runtime STATIC
     src/runtime/krun_context.cpp
+    src/runtime/vm_config.cpp
+    src/runtime/vm_runner.cpp
 )
 
 target_include_directories(
@@ -91,13 +96,12 @@ configure_target(microvm_runtime)
 # ==================================================
 
 add_executable(vm_runner
-    src/vm_runner.cpp
+    src/vm_runner_main.cpp
 )
 
 target_link_libraries(
     vm_runner
     PRIVATE
-        microvm_platform
         microvm_runtime
         PkgConfig::KRUN
 )
@@ -105,52 +109,94 @@ target_link_libraries(
 configure_target(vm_runner)
 
 # ==================================================
-# Integration Test Executable
+# Testing Configuration
 # ==================================================
 
-add_executable(krun_smoke
-    tests/krun_smoke.cpp
-)
+include(CTest)
 
-target_link_libraries(
-    krun_smoke
-    PRIVATE
-        PkgConfig::KRUN
-)
+if(BUILD_TESTING)
 
-configure_target(krun_smoke)
+    find_package(GTest CONFIG REQUIRED)
 
-# ==================================================
-# Testing
-# ==================================================
+    include(GoogleTest)
 
-enable_testing()
+    # ----------------------------------------------
+    # Unit Tests
+    # ----------------------------------------------
 
-add_test(
-    NAME krun_context_test
-    COMMAND krun_smoke
-)
+    add_executable(microvm_tests
+        tests/unit/resource_tests.cpp
+        tests/unit/vm_config_test.cpp
+    )
 
-add_test(
-    NAME guest_boot_test
-    COMMAND bash
-        "${PROJECT_SOURCE_DIR}/scripts/test_guest.sh"
-        $<TARGET_FILE:vm_runner>
-        0
-)
+    target_link_libraries(
+        microvm_tests
+        PRIVATE
+            microvm_platform
+            microvm_runtime
+            PkgConfig::KRUN
+            GTest::gtest_main
+    )
 
-add_test(
-    NAME guest_exit_code_test
-    COMMAND bash
-        "${PROJECT_SOURCE_DIR}/scripts/test_guest.sh"
-        $<TARGET_FILE:vm_runner>
-        23
-)
+    configure_target(microvm_tests)
 
-set_tests_properties(
-    guest_boot_test
-    guest_exit_code_test
-    PROPERTIES
-        TIMEOUT 40
-        RUN_SERIAL TRUE
-)
+    gtest_discover_tests(microvm_tests
+        DISCOVERY_MODE PRE_TEST
+        PROPERTIES
+            TIMEOUT 10
+    )
+
+    # ----------------------------------------------
+    # Original Context Integration Test
+    # ----------------------------------------------
+
+    add_executable(krun_smoke
+        tests/krun_smoke.cpp
+    )
+
+    target_link_libraries(
+        krun_smoke
+        PRIVATE
+            PkgConfig::KRUN
+    )
+
+    configure_target(krun_smoke)
+
+    add_test(
+        NAME krun_context_test
+        COMMAND krun_smoke
+    )
+
+    # ----------------------------------------------
+    # Guest Boot Integration Test
+    # ----------------------------------------------
+
+    add_test(
+        NAME guest_boot_test
+        COMMAND bash
+            "${PROJECT_SOURCE_DIR}/scripts/test_guest.sh"
+            $<TARGET_FILE:vm_runner>
+            0
+    )
+
+    # ----------------------------------------------
+    # Guest Exit Code Integration Test
+    # ----------------------------------------------
+
+    add_test(
+        NAME guest_exit_code_test
+        COMMAND bash
+            "${PROJECT_SOURCE_DIR}/scripts/test_guest.sh"
+            $<TARGET_FILE:vm_runner>
+            23
+    )
+
+    set_tests_properties(
+        guest_boot_test
+        guest_exit_code_test
+        PROPERTIES
+            TIMEOUT 40
+            RUN_SERIAL TRUE
+    )
+
+endif()

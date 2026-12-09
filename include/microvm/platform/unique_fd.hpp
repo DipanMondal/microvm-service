@@ -3,7 +3,7 @@
 namespace microvm::platform {
     class UniqueFd final {
         private:
-            int fd_;
+            int fd_{-1};
         public:
             UniqueFd() noexcept = default;
             explicit UniqueFd(int fd) noexcept;
