@@ -1,9 +1,9 @@
 #pragma once
 
 namespace microvm::platform {
-    class UniqueFd {
+    class UniqueFd final {
         private:
-            int _fd;
+            int fd_;
         public:
             UniqueFd() noexcept = default;
             explicit UniqueFd(int fd) noexcept;
@@ -13,8 +13,8 @@ namespace microvm::platform {
             UniqueFd(const UniqueFd&) = delete;
             UniqueFd& operator=(const UniqueFd&) = delete;
 
-            UniqueFd(const UniqueFd&&) noexcept;
-            UniqueFd& operator=(const UniqueFd&&) noexcept;
+            UniqueFd(UniqueFd&&) noexcept;
+            UniqueFd& operator=(UniqueFd&&) noexcept;
 
             [[nodiscard]] int get() const noexcept;
             [[nodiscard]] bool valid() const noexcept;

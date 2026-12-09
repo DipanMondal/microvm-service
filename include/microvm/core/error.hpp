@@ -12,6 +12,6 @@ namespace microvm {
   };
 
   template<typename T>
-  using Result<T> = std::expected<T,Error>;
+  using Result = std::expected<T,Error>;
 
 }
