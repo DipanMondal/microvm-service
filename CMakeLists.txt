@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(microvm_service
-    VERSION 0.2.0
+    VERSION 0.3.0
     LANGUAGES CXX
 )
 
@@ -27,6 +27,10 @@ pkg_check_modules(
     KRUN REQUIRED
     IMPORTED_TARGET libkrun=1.19.8
 )
+
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+
+find_package(Threads REQUIRED)
 
 # ==================================================
 # Common Target Configuration
@@ -57,12 +61,26 @@ endfunction()
 
 add_library(microvm_platform STATIC
     src/platform/unique_fd.cpp
+    src/platform/child_process.cpp
+    src/platform/process_supervisor.cpp
 )
 
 target_include_directories(
     microvm_platform
     PUBLIC
         "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_compile_definitions(
+    microvm_platform
+    PRIVATE
+        _GNU_SOURCE
+)
+
+target_link_libraries(
+    microvm_platform
+    PUBLIC
+        Threads::Threads
 )
 
 configure_target(microvm_platform)
@@ -109,7 +127,28 @@ target_link_libraries(
 configure_target(vm_runner)
 
 # ==================================================
-# Testing Configuration
+# Supervisor Demonstration Executable
+# ==================================================
+
+add_executable(supervisor_demo
+    src/supervisor_demo.cpp
+)
+
+target_link_libraries(
+    supervisor_demo
+    PRIVATE
+        microvm_platform
+)
+
+add_dependencies(
+    supervisor_demo
+    vm_runner
+)
+
+configure_target(supervisor_demo)
+
+# ==================================================
+# Testing
 # ==================================================
 
 include(CTest)
@@ -121,7 +160,7 @@ if(BUILD_TESTING)
     include(GoogleTest)
 
     # ----------------------------------------------
-    # Unit Tests
+    # Existing Runtime and Resource Unit Tests
     # ----------------------------------------------
 
     add_executable(microvm_tests
@@ -140,10 +179,36 @@ if(BUILD_TESTING)
 
     configure_target(microvm_tests)
 
-    gtest_discover_tests(microvm_tests
+    gtest_discover_tests(
+        microvm_tests
         DISCOVERY_MODE PRE_TEST
         PROPERTIES
             TIMEOUT 10
+    )
+
+    # ----------------------------------------------
+    # Linux Process Management Unit Tests
+    # ----------------------------------------------
+
+    add_executable(process_tests
+        tests/unit/child_process_test.cpp
+        tests/unit/process_supervisor_test.cpp
+    )
+
+    target_link_libraries(
+        process_tests
+        PRIVATE
+            microvm_platform
+            GTest::gtest_main
+    )
+
+    configure_target(process_tests)
+
+    gtest_discover_tests(
+        process_tests
+        DISCOVERY_MODE PRE_TEST
+        PROPERTIES
+            TIMEOUT 15
     )
 
     # ----------------------------------------------
@@ -168,7 +233,7 @@ if(BUILD_TESTING)
     )
 
     # ----------------------------------------------
-    # Guest Boot Integration Test
+    # Direct Guest Integration Tests
     # ----------------------------------------------
 
     add_test(
@@ -179,10 +244,6 @@ if(BUILD_TESTING)
             0
     )
 
-    # ----------------------------------------------
-    # Guest Exit Code Integration Test
-    # ----------------------------------------------
-
     add_test(
         NAME guest_exit_code_test
         COMMAND bash
@@ -191,9 +252,31 @@ if(BUILD_TESTING)
             23
     )
 
+    # ----------------------------------------------
+    # Supervised Guest Integration Tests
+    # ----------------------------------------------
+
+    add_test(
+        NAME supervised_guest_boot_test
+        COMMAND bash
+            "${PROJECT_SOURCE_DIR}/scripts/test_guest.sh"
+            $<TARGET_FILE:supervisor_demo>
+            0
+    )
+
+    add_test(
+        NAME supervised_guest_exit_code_test
+        COMMAND bash
+            "${PROJECT_SOURCE_DIR}/scripts/test_guest.sh"
+            $<TARGET_FILE:supervisor_demo>
+            23
+    )
+
     set_tests_properties(
         guest_boot_test
         guest_exit_code_test
+        supervised_guest_boot_test
+        supervised_guest_exit_code_test
         PROPERTIES
             TIMEOUT 40
             RUN_SERIAL TRUE
