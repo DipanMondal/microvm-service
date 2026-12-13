@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(microvm_service
-    VERSION 0.3.0
+    VERSION 0.4.0
     LANGUAGES CXX
 )
 
@@ -18,7 +18,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # ==================================================
-# External Dependencies
+# Dependencies
 # ==================================================
 
 find_package(PkgConfig REQUIRED)
@@ -110,7 +110,24 @@ target_link_libraries(
 configure_target(microvm_runtime)
 
 # ==================================================
-# VM Runner Executable
+# Storage Library
+# ==================================================
+
+add_library(microvm_storage STATIC
+    src/storage/root_filesystem.cpp
+    src/storage/rootfs_factory.cpp
+)
+
+target_include_directories(
+    microvm_storage
+    PUBLIC
+        "${PROJECT_SOURCE_DIR}/include"
+)
+
+configure_target(microvm_storage)
+
+# ==================================================
+# VM Runner
 # ==================================================
 
 add_executable(vm_runner
@@ -127,7 +144,7 @@ target_link_libraries(
 configure_target(vm_runner)
 
 # ==================================================
-# Supervisor Demonstration Executable
+# Supervisor Demonstration
 # ==================================================
 
 add_executable(supervisor_demo
@@ -148,6 +165,28 @@ add_dependencies(
 configure_target(supervisor_demo)
 
 # ==================================================
+# Root Filesystem Demonstration
+# ==================================================
+
+add_executable(rootfs_demo
+    src/rootfs_demo.cpp
+)
+
+target_link_libraries(
+    rootfs_demo
+    PRIVATE
+        microvm_storage
+        microvm_platform
+)
+
+add_dependencies(
+    rootfs_demo
+    vm_runner
+)
+
+configure_target(rootfs_demo)
+
+# ==================================================
 # Testing
 # ==================================================
 
@@ -157,10 +196,16 @@ if(BUILD_TESTING)
 
     find_package(GTest CONFIG REQUIRED)
 
+    find_program(
+        BUSYBOX_EXECUTABLE
+        NAMES busybox
+        REQUIRED
+    )
+
     include(GoogleTest)
 
     # ----------------------------------------------
-    # Existing Runtime and Resource Unit Tests
+    # Runtime and Resource Tests
     # ----------------------------------------------
 
     add_executable(microvm_tests
@@ -187,7 +232,7 @@ if(BUILD_TESTING)
     )
 
     # ----------------------------------------------
-    # Linux Process Management Unit Tests
+    # Process Management Tests
     # ----------------------------------------------
 
     add_executable(process_tests
@@ -212,7 +257,31 @@ if(BUILD_TESTING)
     )
 
     # ----------------------------------------------
-    # Original Context Integration Test
+    # Storage Tests
+    # ----------------------------------------------
+
+    add_executable(storage_tests
+        tests/unit/rootfs_test.cpp
+    )
+
+    target_link_libraries(
+        storage_tests
+        PRIVATE
+            microvm_storage
+            GTest::gtest_main
+    )
+
+    configure_target(storage_tests)
+
+    gtest_discover_tests(
+        storage_tests
+        DISCOVERY_MODE PRE_TEST
+        PROPERTIES
+            TIMEOUT 10
+    )
+
+    # ----------------------------------------------
+    # Original Context Smoke Test
     # ----------------------------------------------
 
     add_executable(krun_smoke
@@ -253,7 +322,7 @@ if(BUILD_TESTING)
     )
 
     # ----------------------------------------------
-    # Supervised Guest Integration Tests
+    # Supervised Guest Tests
     # ----------------------------------------------
 
     add_test(
@@ -272,11 +341,35 @@ if(BUILD_TESTING)
             23
     )
 
+    # ----------------------------------------------
+    # C++ Provisioned Guest Tests
+    # ----------------------------------------------
+
+    add_test(
+        NAME provisioned_guest_boot_test
+        COMMAND bash
+            "${PROJECT_SOURCE_DIR}/scripts/test_provisioned_guest.sh"
+            $<TARGET_FILE:rootfs_demo>
+            "${BUSYBOX_EXECUTABLE}"
+            0
+    )
+
+    add_test(
+        NAME provisioned_guest_exit_code_test
+        COMMAND bash
+            "${PROJECT_SOURCE_DIR}/scripts/test_provisioned_guest.sh"
+            $<TARGET_FILE:rootfs_demo>
+            "${BUSYBOX_EXECUTABLE}"
+            23
+    )
+
     set_tests_properties(
         guest_boot_test
         guest_exit_code_test
         supervised_guest_boot_test
         supervised_guest_exit_code_test
+        provisioned_guest_boot_test
+        provisioned_guest_exit_code_test
         PROPERTIES
             TIMEOUT 40
             RUN_SERIAL TRUE
