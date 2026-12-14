@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(microvm_service VERSION 0.6.0 LANGUAGES CXX)
+project(microvm_service VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,6 +70,27 @@ add_executable(manager_demo src/manager_demo.cpp)
 target_link_libraries(manager_demo PRIVATE microvm_service)
 add_dependencies(manager_demo vm_runner)
 configure_target(manager_demo)
+
+option(BUILD_HTTP_API "Build localhost Drogon REST API" ON)
+if(BUILD_HTTP_API)
+    cmake_policy(PUSH)
+
+    if(POLICY CMP0153)
+        cmake_policy(SET CMP0153 OLD)
+    endif()
+
+    find_package(Drogon 1.9 CONFIG REQUIRED)
+
+    cmake_policy(POP)
+    add_library(microvm_http STATIC src/http/vm_api.cpp)
+    configure_library(microvm_http)
+    target_link_libraries(microvm_http PUBLIC microvm_service Drogon::Drogon)
+
+    add_executable(microvm_server src/server_main.cpp)
+    target_link_libraries(microvm_server PRIVATE microvm_http)
+    add_dependencies(microvm_server vm_runner)
+    configure_target(microvm_server)
+endif()
 
 option(BUILD_BENCHMARKS "Build microVM service benchmarks" ON)
 if(BUILD_BENCHMARKS)
@@ -142,4 +163,11 @@ if(BUILD_TESTING)
         provisioned_guest_boot_test provisioned_guest_exit_code_test
         PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE)
     set_tests_properties(managed_guest_test PROPERTIES TIMEOUT 75 RUN_SERIAL TRUE)
+    if(BUILD_HTTP_API)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME http_api_integration_test COMMAND
+            "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/test_http_api.py"
+            $<TARGET_FILE:microvm_server> "${BUSYBOX_EXECUTABLE}")
+        set_tests_properties(http_api_integration_test PROPERTIES TIMEOUT 100 RUN_SERIAL TRUE)
+    endif()
 endif()
