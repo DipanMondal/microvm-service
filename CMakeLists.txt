@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(microvm_service
-    VERSION 0.4.0
+    VERSION 0.5.0
     LANGUAGES CXX
 )
 
@@ -67,20 +67,17 @@ add_library(microvm_platform STATIC
 
 target_include_directories(
     microvm_platform
-    PUBLIC
-        "${PROJECT_SOURCE_DIR}/include"
+    PUBLIC "${PROJECT_SOURCE_DIR}/include"
 )
 
 target_compile_definitions(
     microvm_platform
-    PRIVATE
-        _GNU_SOURCE
+    PRIVATE _GNU_SOURCE
 )
 
 target_link_libraries(
     microvm_platform
-    PUBLIC
-        Threads::Threads
+    PUBLIC Threads::Threads
 )
 
 configure_target(microvm_platform)
@@ -97,14 +94,12 @@ add_library(microvm_runtime STATIC
 
 target_include_directories(
     microvm_runtime
-    PUBLIC
-        "${PROJECT_SOURCE_DIR}/include"
+    PUBLIC "${PROJECT_SOURCE_DIR}/include"
 )
 
 target_link_libraries(
     microvm_runtime
-    PRIVATE
-        PkgConfig::KRUN
+    PRIVATE PkgConfig::KRUN
 )
 
 configure_target(microvm_runtime)
@@ -120,11 +115,30 @@ add_library(microvm_storage STATIC
 
 target_include_directories(
     microvm_storage
-    PUBLIC
-        "${PROJECT_SOURCE_DIR}/include"
+    PUBLIC "${PROJECT_SOURCE_DIR}/include"
 )
 
 configure_target(microvm_storage)
+
+# ==================================================
+# Concurrency Library
+# ==================================================
+
+add_library(microvm_concurrency STATIC
+    src/concurrency/worker_pool.cpp
+)
+
+target_include_directories(
+    microvm_concurrency
+    PUBLIC "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(
+    microvm_concurrency
+    PUBLIC Threads::Threads
+)
+
+configure_target(microvm_concurrency)
 
 # ==================================================
 # VM Runner
@@ -144,7 +158,7 @@ target_link_libraries(
 configure_target(vm_runner)
 
 # ==================================================
-# Supervisor Demonstration
+# Process Supervisor Demonstration
 # ==================================================
 
 add_executable(supervisor_demo
@@ -153,8 +167,7 @@ add_executable(supervisor_demo
 
 target_link_libraries(
     supervisor_demo
-    PRIVATE
-        microvm_platform
+    PRIVATE microvm_platform
 )
 
 add_dependencies(
@@ -187,7 +200,32 @@ add_dependencies(
 configure_target(rootfs_demo)
 
 # ==================================================
-# Testing
+# Benchmarks
+# ==================================================
+
+option(
+    BUILD_BENCHMARKS
+    "Build microVM service benchmarks"
+    ON
+)
+
+if(BUILD_BENCHMARKS)
+
+    add_executable(worker_pool_benchmark
+        benchmarks/worker_pool_benchmark.cpp
+    )
+
+    target_link_libraries(
+        worker_pool_benchmark
+        PRIVATE microvm_concurrency
+    )
+
+    configure_target(worker_pool_benchmark)
+
+endif()
+
+# ==================================================
+# Tests
 # ==================================================
 
 include(CTest)
@@ -227,8 +265,7 @@ if(BUILD_TESTING)
     gtest_discover_tests(
         microvm_tests
         DISCOVERY_MODE PRE_TEST
-        PROPERTIES
-            TIMEOUT 10
+        PROPERTIES TIMEOUT 10
     )
 
     # ----------------------------------------------
@@ -252,8 +289,7 @@ if(BUILD_TESTING)
     gtest_discover_tests(
         process_tests
         DISCOVERY_MODE PRE_TEST
-        PROPERTIES
-            TIMEOUT 15
+        PROPERTIES TIMEOUT 15
     )
 
     # ----------------------------------------------
@@ -276,8 +312,30 @@ if(BUILD_TESTING)
     gtest_discover_tests(
         storage_tests
         DISCOVERY_MODE PRE_TEST
-        PROPERTIES
-            TIMEOUT 10
+        PROPERTIES TIMEOUT 10
+    )
+
+    # ----------------------------------------------
+    # Worker Pool Tests
+    # ----------------------------------------------
+
+    add_executable(concurrency_tests
+        tests/unit/worker_pool_test.cpp
+    )
+
+    target_link_libraries(
+        concurrency_tests
+        PRIVATE
+            microvm_concurrency
+            GTest::gtest_main
+    )
+
+    configure_target(concurrency_tests)
+
+    gtest_discover_tests(
+        concurrency_tests
+        DISCOVERY_MODE PRE_TEST
+        PROPERTIES TIMEOUT 15
     )
 
     # ----------------------------------------------
@@ -290,8 +348,7 @@ if(BUILD_TESTING)
 
     target_link_libraries(
         krun_smoke
-        PRIVATE
-            PkgConfig::KRUN
+        PRIVATE PkgConfig::KRUN
     )
 
     configure_target(krun_smoke)
